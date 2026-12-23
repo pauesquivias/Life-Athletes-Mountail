@@ -1,0 +1,351 @@
+---
+title: "Analisis Alimentación"
+subtitle: "Valorar el papel que juega la nutrición, y en concreto la disponibilidad energética, en el estado de salud general y en el rendimiento deportivo de las atletas."
+author: "Paula Esquivias Ruiz-Dana"
+date: "`r Sys.Date()`"
+
+output:
+  pdf_document:
+    number_sections: yes
+    toc: yes
+    toc_depth: 3
+    latex_engine: xelatex
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, cache = FALSE)
+```
+
+```{r packages, include=FALSE}
+usePackage <- function(p) {    
+    if (!is.element(p, installed.packages()[,1]))
+        install.packages(p, dep = TRUE, repos= 'http://cran.us.r-project.org')
+    require(p, character.only = TRUE)
+}
+
+
+```
+
+
+```{r libraries, include=FALSE}
+# Cargar librerías necesarias
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(knitr)
+library(kableExtra)
+library(skimr)
+library(tidyr)
+library(nnet)
+library(ggplot2)
+library(scales)
+library(patchwork)
+library(pander)
+library(ggplot2)
+library(waffle)
+library(likert)
+library(dplyr)
+library(knitr)
+library(kableExtra)
+library(pander)
+```
+
+```{r folders, include=FALSE}
+#primero definimos los directorios de trabajo
+workingDir <-getwd()
+dataDir <- file.path(workingDir, "data")
+resultsDir <- file.path(workingDir, "results")
+
+```
+
+```{r file, include=FALSE}
+
+df <- read_excel("data/Alimentacion.xlsx")
+#str(df)
+```
+
+```{r variables, include=FALSE}
+
+variables <- colnames(df)
+
+for (i in variables){
+  df[[i]] <- as.factor(df[[i]])
+}
+#str(df)
+
+filas_archivo <- nrow(df)
+
+```
+
+# Estudio impacto del ciclo menstrual en el rendimiento físico
+
+
+
+## Análisis descriptivo
+
+
+
+```{r graficas, echo=FALSE,fig.width=8, fig.height=3}
+g1 <- ggplot(df, aes(x = Recomendacion_Cambios_alimentacion_ciclo)) +
+  geom_bar(fill = "skyblue", color = "white") +
+  labs(title = "¿Te han recomendado cambios en tu alimentación o entrenamiento\npor problemas con tu ciclo menstrual?", x = "Recomendación Cambios alimentacion", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+
+g2 <- ggplot(df, aes(x = Alimentacion_influye_regularidad)) +
+  geom_bar(fill = "turquoise", color = "white") +
+  labs(title = "¿Consideras que tu alimentación influye\nen la regularidad de tu ciclo menstrual?", x = "Alimentacion influye regularidad", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g2_1 <- ggplot(df, aes(x = Modificas_tu_dieta_ciclo)) +
+  geom_bar(fill = "salmon", color = "white") +
+  labs(title = "Modificas tu dieta o ingesta calórica durante alguna fase\nde tu ciclo menstrual? ", x = "Modificas tu dieta", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g2_2 <- ggplot(df, aes(x = Control_CHPG_entrenamiento)) +
+  geom_bar(fill = "lightsalmon2", color = "white") +
+  labs(title = "¿Controlas o ajustas tu consumo de proteínas, carbohidratos o\ngrasasen función de tu entrenamiento?", x = "Control CH-P-G entrenamiento", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g2_3 <- ggplot(df, aes(x = Control_CHPG_ciclo)) +
+  geom_bar(fill = "lightsalmon3", color = "white") +
+  labs(title = "¿Controlas o ajustas tu consumo de proteínas, carbohidratos o grasas\nen función de la fase de tu ciclo menstrual?", x = "Control CH-P-G ciclo", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g2_4<- ggplot(df, aes(x = Calorias_ciclo)) +
+  geom_bar(fill = "lightsalmon4", color = "white") +
+  labs(title = "¿Sientes que necesitas ajustar tu ingesta calórica\nen determinadas fases de tu ciclo menstrual\npara mantener el rendimiento en montaña? ", 
+       x = "Aumento calorías ciclo", 
+       y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g3_0 <- ggplot(df, aes(x = Cambios_liquidos_ciclo)) +
+  geom_bar(fill = "aquamarine1", color = "white") +
+  labs(title = "¿Haces cambios en tu consumo de agua u otros líquidos\nen relación a tu ciclo menstrual? ", x = "Cambios en liquidos durante ciclo", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+
+g3_1 <- ggplot(df, aes(x = Cambios_liquidos_entrenamientos)) +
+  geom_bar(fill = "aquamarine2", color = "white") +
+  labs(title = "¿Haces cambios en tu consumo de agua u otros líquidos\nen relación a tus entrenamientos de montaña? ", x = "Cambios en liquidos en entrenamientos", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g4_0 <- ggplot(df, aes(x = Suplementos_rendimiento)) +
+  geom_bar(fill = "plum1", color = "white") +
+  labs(title = "¿Tomas suplementos específicos para mejorar tu rendimiento\no cubrir necesidades nutricionales\nen función de tu ciclo menstrual? ", x = "Sumplementos Nutrición", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+
+
+g4_1 <- ggplot(df, aes(x = Suplementos_fatiga)) +
+  geom_bar(fill = "plum3", color = "white") +
+  labs(
+    title = "¿Tomas suplementos específicos\nen diferentes fases de tu ciclo para prevenir fatiga\no mejorar el rendimiento? ",
+    x = "Suplementos fatiga",
+    y = "Frecuencia"
+  ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g4_2 <- ggplot(df, aes(x = Farmacologia_Menstruacion)) +
+  geom_bar(fill = "plum4", color = "white") +
+  labs(
+    title = "¿Tomas medidas farmacológicas durante la práctica deportiva\ncuando tienes la menstruación? ",
+    x = "Medidas Farmacologicas",
+    y = "Frecuencia"
+  ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+(g1|g2)
+plot_spacer()
+
+(g2_1|g2_2)
+plot_spacer()
+
+(g2_3|g2_4)
+plot_spacer()
+
+(g3_0|g3_1)
+plot_spacer()
+
+(g4_0|g4_1)
+plot_spacer()
+
+g4_2
+```
+
+```{r figura3B, echo=FALSE, fig.width=6, fig.height=4}
+d3B <- prop_no <- do.call(rbind, lapply(
+  list(c("Modificas_tu_dieta_ciclo", "No dietary change"),
+       c("Suplementos_rendimiento",  "No supplementation"),
+       c("Suplementos_fatiga",       "No phase-specific supplementation")),
+  function(p) {
+    x <- df[[p[1]]]; x <- x[!is.na(x)]
+    k <- sum(x == "No"); n <- length(x); ci <- binom.test(k, n)$conf.int
+    data.frame(Item = paste0(p[2], "\n(n = ", n, ")"), pct = 100*k/n, lo = 100*ci[1], hi = 100*ci[2])
+  }))
+d3B$Item <- factor(d3B$Item, levels = d3B$Item)
+fig3B <- ggplot(d3B, aes(Item, pct)) +
+  geom_col(fill = "#96CDDC", width = 0.6) +
+  geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.15) +
+  geom_text(aes(y = hi, label = sprintf("%.1f", pct)), vjust = -0.6) +
+  scale_y_continuous(limits = c(0, 100)) +
+  labs(title = "Nutritional practices (B)", x = NULL, y = "Percentage (%)") +
+  theme_minimal() + theme(plot.title = element_text(hjust = 0.5, size = 11),
+                          axis.text.x = element_text(size = 8))
+fig3B
+ggsave("figures/Figure3B.png", fig3B, width = 6, height = 4, dpi = 300)
+```
+
+
+\newpage
+## Test estadísticos para el análisis de diferencias entre grupos
+
+
+### Resultados de los test estadísticos para comparar relación entre las variables
+
+
+```{r variables_limp, echo=FALSE, results='asis'}
+variables2 <- variables[-c(1,5,7,9,11,13,16,18)]
+
+
+library(dplyr)
+library(knitr)
+library(kableExtra)
+
+# Definir subconjuntos
+predictoras <- variables2[2:10]
+outcomes <- variables2[11:15]
+
+nombres_limpios <- list(
+  Alimentacion_influye_regularidad = "Alimentación influye regularidad",
+  Modificas_tu_dieta_ciclo = "Modificas dieta en el ciclo",
+  Control_CHPG_entrenamiento = "Control CHPG entrenamiento",
+  Control_CHPG_ciclo = "Control CHPG ciclo",
+  Suplementos_rendimiento = "Suplementos rendimiento",
+  Cambios_liquidos_entrenamientos = "Cambios líquidos entrenamiento",
+  Cambios_liquidos_ciclo = "Cambios líquidos ciclo",
+  Farmacologia_Menstruacion = "Farmacología menstruación",
+  Suplementos_fatiga = "Suplementos fatiga",
+  Calorias_ciclo = "Ajuste calórico ciclo",
+  Dolor_menstrual_afecta_rendimiento = "Dolor afecta rendimiento",
+  Aumento_fatiga_afecta_entrenamiento = "Fatiga afecta entrenamiento",
+  Cambio_humor_concentracio_motivacion = "Ánimo afecta concentración",
+  Cambia_rendimiento_fases_ciclo = "Rendimiento cambia con fase ciclo",
+  Dificultad_recuperacion_entrenamiento_intenso_ciclo = "Dificultad recuperación fase ciclo"
+)
+```
+
+
+```{r chisq, echo=FALSE, results='asis'}
+resultados <- list()
+
+for (var1 in predictoras) {
+  for (var2 in outcomes) {
+    
+    sub_df <- df %>% filter(!is.na(.data[[var1]]), !is.na(.data[[var2]]))
+    tabla <- table(sub_df[[var1]], sub_df[[var2]])
+    
+    if (nrow(tabla) < 2 || ncol(tabla) < 2) {
+      next
+    }
+    
+    if (any(chisq.test(tabla)$expected < 5)) {
+      test <- fisher.test(tabla)
+      metodo <- "Fisher"
+      estadistico <- NA
+    } else {
+      test <- chisq.test(tabla)
+      metodo <- "Chi2"
+      estadistico <- round(test$statistic, 2)
+    }
+    
+    # Odds ratio + IC95% (solo válido si la tabla es 2x2)
+    if (all(dim(tabla) == c(2, 2))) {
+      or_test <- fisher.test(tabla)
+      OR <- round(or_test$estimate, 2)
+      OR_inf <- round(or_test$conf.int[1], 2)
+      OR_sup <- round(or_test$conf.int[2], 2)
+    } else {
+      OR <- NA; OR_inf <- NA; OR_sup <- NA
+    }
+    
+    resultados[[paste(var1, var2, sep = " × ")]] <- tibble(
+      Predictora = var1,
+      Resultado = nombres_limpios[var2],
+      n = sum(tabla),
+      Test = metodo,
+      Estadístico = estadistico,
+      OR = OR,
+      IC95_inf = OR_inf,
+      IC95_sup = OR_sup,
+      p_value = test$p.value
+    )
+  }
+}
+
+# Combinar y aplicar corrección FDR (Benjamini-Hochberg)
+tabla_final <- bind_rows(resultados) %>%
+  mutate(
+    p_adj = p.adjust(p_value, method = "BH"),
+    Sig = ifelse(p_value < 0.05, "Sí", "No"),
+    Sig_FDR = ifelse(p_adj < 0.05, "Sí", "No")
+  )
+
+en_pred <- c(
+  Modificas_tu_dieta_ciclo = "Modifies diet across the cycle",
+  Control_CHPG_entrenamiento = "Carbohydrate/protein/fat control for training",
+  Control_CHPG_ciclo = "Carbohydrate/protein/fat control across the cycle",
+  Suplementos_rendimiento = "Performance supplements",
+  Cambios_liquidos_entrenamientos = "Fluid changes for training",
+  Cambios_liquidos_ciclo = "Fluid changes across the cycle",
+  Farmacologia_Menstruacion = "Pharmacological management of menstruation",
+  Suplementos_fatiga = "Supplements for fatigue",
+  Calorias_ciclo = "Caloric adjustment across the cycle")
+en_res <- c(
+  "Dolor afecta rendimiento" = "Menstrual pain affects performance",
+  "Fatiga afecta entrenamiento" = "Fatigue affects training",
+  "Ánimo afecta concentración" = "Mood affects concentration/motivation",
+  "Rendimiento cambia con fase ciclo" = "Performance changes across cycle phases",
+  "Dificultad recuperación fase ciclo" = "Recovery difficulty by cycle phase")
+
+for (var in unique(tabla_final$Predictora)) {
+  tabla_sub <- tabla_final %>% filter(Predictora == var) %>% select(-Predictora) %>%
+    mutate(Resultado = unname(en_res[as.character(unlist(Resultado))]),
+           across(c(Sig, Sig_FDR), ~ ifelse(.x == "Sí", "Yes", "No"))) %>%
+    rename(Outcome = Resultado, Statistic = Estadístico,
+           CI95_low = IC95_inf, CI95_high = IC95_sup, FDR_sig = Sig_FDR)
+  cat(paste0("\\subsubsection*{", en_pred[[var]], "}"))
+  print(
+    kbl(tabla_sub, format = "latex", booktabs = TRUE, longtable = FALSE, digits = 4) %>%
+      kable_styling(full_width = FALSE, latex_options = c("HOLD_position", "scale_down")) %>%
+      column_spec(which(colnames(tabla_sub) == "FDR_sig"),
+                  background = ifelse(tabla_sub$FDR_sig == "Yes", "#d4edda", "white"))
+  )
+}
+```
+
+
+
+
+\newpage
+
+
+
+```{r conteos_recuperacion, echo=FALSE, results='asis'}
+rec <- "Dificultad_recuperacion_entrenamiento_intenso_ciclo"
+for (v in c("Calorias_ciclo", "Suplementos_rendimiento")) {
+  sub_df <- df %>% filter(!is.na(.data[[v]]), !is.na(.data[[rec]]))
+  t <- table(sub_df[[v]], sub_df[[rec]])
+  out <- data.frame(Exposure = rownames(t), No = t[, "No"], Yes = t[, "Sí"],
+                    n = rowSums(t), Pct_yes = round(100 * t[, "Sí"] / rowSums(t), 1))
+  cat("\n\n**", en_pred[[v]], " (n = ", sum(t), ")**\n\n", sep = "")
+  print(kbl(out, format = "latex", booktabs = TRUE, row.names = FALSE))
+}
+```
+
+
+
+

@@ -1,0 +1,985 @@
+---
+title: "Analisis_dxt_ciclo"
+subtitle: "Entender cómo influye el ciclo menstrual en el rendimiento físico de las mujeres que practican deportes de montaña"
+author: "Paula Esquivias Ruiz-Dana"
+date: "`r Sys.Date()`"
+
+output:
+  pdf_document:
+    number_sections: yes
+    toc: yes
+    toc_depth: 3
+    latex_engine: xelatex
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, cache = FALSE)
+```
+
+```{r packages, include=FALSE}
+usePackage <- function(p) {    
+    if (!is.element(p, installed.packages()[,1]))
+        install.packages(p, dep = TRUE, repos= 'http://cran.us.r-project.org')
+    require(p, character.only = TRUE)
+}
+
+usePackage("likert")
+
+
+```
+
+
+```{r libraries, include=FALSE}
+# Cargar librerías necesarias
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(knitr)
+library(kableExtra)
+library(skimr)
+library(tidyr)
+library(nnet)
+library(ggplot2)
+library(scales)
+library(patchwork)
+library(pander)
+library(ggplot2)
+library(waffle)
+library(likert)
+library(dplyr)
+library(knitr)
+library(kableExtra)
+library(pander)
+```
+
+```{r folders, include=FALSE}
+#primero definimos los directorios de trabajo
+workingDir <-getwd()
+dataDir <- file.path(workingDir, "data")
+resultsDir <- file.path(workingDir, "results")
+
+```
+
+```{r file, include=FALSE}
+
+df <- read_excel("data/Ciclo_rendimiento.xlsx")
+#str(df)
+```
+
+```{r variables, include=FALSE}
+
+df$Fatiga_codificada <- sapply(df$Fatiga_en_entrenamiento, function(x) {
+  if (is.na(x) || trimws(x) == "") return(NA)
+  
+  x <- tolower(trimws(x))
+  x <- gsub(",\\s*$", "", x)  
+
+  if (x == "necesito reducir la intensidad") return(1)
+  if (x == "necesito descansar más") return(2)
+  if (x == "no puedo entrenar") return(3)
+  if (x %in% c("limitar actividad", "limita actividad")) return(4)
+  if (x == "no cambio") return(5)
+  if (grepl("necesito reducir la intensidad.*limitar actividad", x)) return(11)  
+  if (grepl("necesito reducir la intensidad.*necesito descansar más.*no puedo entrenar.*limita", x)) return(9)
+  if (grepl("necesito reducir la intensidad.*necesito descansar más.*no puedo entrenar", x)) return(8)
+  if (grepl("necesito reducir la intensidad.*no puedo entrenar", x)) return(7)
+  if (grepl("necesito reducir la intensidad.*necesito descansar más", x)) return(6)
+  if (grepl("necesito descansar más.*no puedo entrenar", x)) return(10)
+  
+  return(99)
+})
+
+df$Deporte_alivia_dolores <- dplyr::recode(df$Deporte_alivia_dolores,
+  "No practico deporte durante mi menstruación" = "No practico",
+  "No, se mantienen igual" = "No, igual",
+  "Sí, desaparecen completamente" = "Sí, desaparecen",
+  "Sí, se alivian considerablemente" = "Sí, alivian mucho"
+)
+variables <- colnames(df)
+
+for (i in variables){
+  df[[i]] <- as.factor(df[[i]])
+}
+#str(df)
+
+filas_archivo <- nrow(df)
+
+```
+
+# Estudio impacto del ciclo menstrual en el rendimiento físico
+
+## Análisis descriptivo
+
+
+```{r fig_helpers, include=FALSE}
+library(patchwork)
+dir.create("figures", showWarnings = FALSE)
+
+prop_df <- function(data, vars, labels, yes = "Sí") {
+  do.call(rbind, lapply(seq_along(vars), function(i) {
+    x <- data[[vars[i]]]; x <- x[!is.na(x)]
+    k <- sum(x == yes); n <- length(x)
+    ci <- binom.test(k, n)$conf.int
+    data.frame(Item = paste0(labels[i], "\n(n = ", n, ")"),
+               k = k, n = n, pct = 100 * k / n, lo = 100 * ci[1], hi = 100 * ci[2])
+  }))
+}
+
+panel <- function(d, titulo) {
+  d$Item <- factor(d$Item, levels = d$Item)
+  ggplot(d, aes(x = Item, y = pct)) +
+    geom_col(fill = "#96CDDC", width = 0.6) +
+    geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.15) +
+    geom_text(aes(y = hi, label = sprintf("%.1f", pct)), vjust = -0.6, size = 3.5) +
+    scale_x_discrete(labels = scales::label_wrap(20)) +
+    scale_y_continuous(limits = c(0, 105), breaks = seq(0, 100, 20)) +
+    labs(title = titulo, x = NULL, y = "Percentage (%)") +
+    theme_minimal() +
+    theme(plot.title = element_text(hjust = 0.5, size = 11),
+          axis.text.x = element_text(size = 8))
+}
+```
+
+```{r graficas, echo=FALSE,fig.width=8, fig.height=3}
+g1 <- ggplot(df, aes(x = Edad)) +
+  geom_bar(fill = "skyblue", color = "white") +
+  labs(title = "Distribución de la edad", x = "Edad", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+
+g2 <- ggplot(df, aes(x = Nivel_competitivo)) +
+  geom_bar(fill = "turquoise", color = "white") +
+  labs(title = "Nivel competitivo de las encuestadas", x = "Nivel Competitivo", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g2_1 <- ggplot(df, aes(x = Ciclo_regular)) +
+  geom_bar(fill = "salmon", color = "white") +
+  labs(title = "Ciclo regular", x = "Ciclo Regular", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g2_2 <- ggplot(df, aes(x = Duracion_ciclo)) +
+  geom_bar(fill = "darksalmon", color = "white") +
+  labs(title = "Duración Ciclo", x = "Duracion Ciclo", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g2_3 <- ggplot(df, aes(x = Periodos_muy_distanciados)) +
+  geom_bar(fill = "darkolivegreen1", color = "white") +
+  labs(title = "Distancia entre periodos", x = "Periodos muy distanciados entre si", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g2_4 <- ggplot(df, aes(x = Ausencia_ciclo_3mses)) +
+  geom_bar(fill = "darkolivegreen3", color = "white") +
+  labs(title = "Ausencia", x = "Ausencia del ciclo 3 o más meses", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+
+g3_0 <- ggplot(df, aes(x = Cambia_rendimiento_fases_ciclo)) +
+  geom_bar(fill = "darkgoldenrod1", color = "white") +
+  labs(title = "Duración Ciclo", x = "Cambia el rendimiento según la fase del ciclo", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g3 <- ggplot(df, aes(x = Dolor_menstrual_afecta_rendimiento)) +
+  geom_bar(fill = "goldenrod", color = "white") +
+  labs(title = "Afecta el dolor al rendimiento", x = "Afecta el dolor", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+
+
+g4 <- ggplot(df, aes(x = Deporte_alivia_dolores)) +
+  geom_bar(fill = "lightgreen", color = "white") +
+  labs(
+    title = "La práctica de deporte o actividad física\nalivia estos dolores o molestias",
+    x = "Alivio",
+    y = "Frecuencia"
+  ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+
+
+(g1|g2)
+plot_spacer()
+
+(g2_1|g2_2)
+plot_spacer()
+
+(g2_3|g2_4)
+plot_spacer()
+
+(g3_0|g3)
+plot_spacer()
+
+g4
+
+```
+
+\newpage
+
+
+```{r figura1, echo=FALSE, fig.width=10, fig.height=4}
+n_tot <- nrow(df)
+
+dEdad <- as.data.frame(table(df$Edad))
+dEdad$pct <- 100 * dEdad$Freq / n_tot
+dEdad$Var1 <- sub(" años", "", dEdad$Var1)
+
+niv <- recode(trimws(as.character(df$Nivel_competitivo)),
+              "Baja" = "Recreational", "Media" = "Semi-competitive", "Alta" = "Competitive")
+dNivel <- as.data.frame(table(factor(niv, levels = c("Recreational", "Semi-competitive", "Competitive"))))
+dNivel$pct <- 100 * dNivel$Freq / n_tot
+
+barras <- function(d, titulo) {
+  ggplot(d, aes(x = Var1, y = pct)) +
+    geom_col(fill = "#96CDDC", width = 0.6) +
+    geom_text(aes(label = sprintf("%.1f%%\n(n = %d)", pct, Freq)), vjust = -0.3, size = 3.3) +
+    scale_y_continuous(limits = c(0, 100)) +
+    labs(title = titulo, x = NULL, y = "Percentage (%)") +
+    theme_minimal() + theme(plot.title = element_text(hjust = 0.5, size = 11))
+}
+fig1 <- barras(dEdad, "Distribution of age groups (A)") | barras(dNivel, "Competition level (B)")
+fig1
+ggsave("figures/Figure1.png", fig1, width = 10, height = 4, dpi = 300)
+```
+
+
+
+
+
+```{r graficas2,echo=FALSE,fig.width=3, fig.height=3}
+df <- df %>%
+  filter(!is.na(Deporte_alivia_dolores)) %>%
+  mutate(
+    Alivio = case_when(
+      Deporte_alivia_dolores %in% c("Sí, alivian mucho", "Sí, desaparecen") ~ "Sí",
+      Deporte_alivia_dolores %in% c("No, igual", "No, empeoran", "No practico") ~ "No"
+    )
+  )
+
+g4 <- ggplot(df, aes(x = Alivio)) +
+  geom_bar(fill = "lightgreen", color = "white") +
+  labs(
+    title = "La práctica de deporte o actividad física\nalivia estos dolores o molestias",
+    x = "Alivio",
+    y = "Frecuencia"
+  ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))+
+  theme(plot.title = element_text(hjust = 0.5,size = 10))
+
+g4
+```
+
+
+```{r graficas3,echo=FALSE,fig.width=8, fig.height=3}
+g5 <- ggplot(df, aes(x = Aumento_fatiga_afecta_entrenamiento)) +
+  geom_bar(fill = "coral", color = "white") +
+  labs(title = "Aumento de fatiga antes o durante\ntu menstruación que afecta tu entrenamiento", x = "Aumenta el dolor", y = "Frecuencia")+
+  theme(plot.title = element_text(hjust = 0.5,size = 8))
+
+
+g6 <- ggplot(df, aes(x = Dificultad_recuperacion_entrenamiento_intenso_ciclo)) +
+  geom_bar(fill = "#41B7C4", color = "white") +
+  labs(title = "Dificultad recuperar\ntras entrenamiento intenso", x = "Dificultad", y = "Frecuencia") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))+
+  theme(plot.title = element_text(hjust = 0.5, size = 10))
+
+(g5|g6)
+plot_spacer()
+```
+
+
+
+
+```{r figura3, echo=FALSE, fig.width=11, fig.height=4.5}
+# Panel A: df ya está filtrado (n = 225) -> n pareado = 220
+d3 <- df %>% filter(!is.na(Aumento_fatiga_afecta_entrenamiento),
+                    !is.na(Cambia_rendimiento_fases_ciclo)) %>%
+  count(Fatiga = Aumento_fatiga_afecta_entrenamiento,
+        Rend = Cambia_rendimiento_fases_ciclo) %>%
+  mutate(Rend = recode(Rend, "No" = "No performance variation", "Sí" = "Performance variation"),
+         Fatiga = recode(Fatiga, "No" = "No fatigue", "Sí" = "Fatigue"))
+
+pA <- ggplot(d3, aes(x = Fatiga, y = n, fill = Rend)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_text(aes(label = n), position = position_dodge(width = 0.8), vjust = -0.4) +
+  scale_fill_manual(values = c("grey70", "#96CDDC")) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(title = paste0("Fatigue and perceived performance variation\n(n = ", sum(d3$n), ")"),
+       x = NULL, y = "Participants", fill = NULL) +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5, size = 11), legend.position = "bottom")
+
+# Panel B: Alimentacion.xlsx (sin filtro)
+al <- read_excel("data/Alimentacion.xlsx")
+dB3 <- do.call(rbind, lapply(
+  list(c("Modificas_tu_dieta_ciclo", "No dietary change"),
+       c("Suplementos_rendimiento",  "No supplementation"),
+       c("Suplementos_fatiga",       "No phase-specific supplementation")),
+  function(p) {
+    x <- al[[p[1]]]; x <- x[!is.na(x)]
+    k <- sum(x == "No"); n <- length(x); ci <- binom.test(k, n)$conf.int
+    data.frame(Item = paste0(paste(strwrap(p[2], 20), collapse = "\n"), "\n(n = ", n, ")"),
+               pct = 100 * k / n, lo = 100 * ci[1], hi = 100 * ci[2])
+  }))
+dB3$Item <- factor(dB3$Item, levels = dB3$Item)
+
+pB <- ggplot(dB3, aes(Item, pct)) +
+  geom_col(fill = "#96CDDC", width = 0.6) +
+  geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.15) +
+  geom_text(aes(y = hi, label = sprintf("%.1f", pct)), vjust = -0.6) +
+  scale_y_continuous(limits = c(0, 105), breaks = seq(0, 100, 25)) +
+  labs(title = "Nutritional practices", x = NULL, y = "Percentage (%)") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5, size = 11),
+        axis.text.x = element_text(size = 8))
+
+fig3 <- (pA | pB) + plot_annotation(tag_levels = "A")
+fig3
+ggsave("figures/Figure3.png", fig3, width = 11, height = 4.5, dpi = 300)
+```
+
+\newpage
+## Test estadísticos para el análisis de diferencias entre grupos
+
+
+```{r chisq, echo=FALSE}
+variables <- colnames(df)
+variables2 <- c("Cambia_rendimiento_fases_ciclo", "Dolor_menstrual_afecta_rendimiento",
+                "Alivio", "Aumento_fatiga_afecta_entrenamiento",
+                "Cambio_humor_concentracio_motivacion", "Ciclo_menstrual_concentracion_montaña",
+                "Dificultad_recuperacion_entrenamiento_intenso_ciclo",
+                "Cambios_animo_afecta_actividad", "Calidad_sueño_fase_ciclo",
+                "Rendimiento_afectado_por_estres_hormonas")
+
+resultados <- list()
+
+for (i in variables2) {
+  x <- table(df[[i]])
+  
+  if (length(x) == 2 && all(c("Sí", "No") %in% names(x))) {
+    exitos <- as.integer(x["Sí"])
+    total <- sum(x)
+    
+    test <- binom.test(exitos, total, p = 0.5, alternative = "two.sided")
+    
+    resultados[[i]] <- tibble(
+      Comparación = i,
+      Test = "Test Binomial",
+      Éxitos = exitos,
+      Total = total,
+      Proporción = round(exitos / total, 3),
+      IC95_inf = round(test$conf.int[1], 3),
+      IC95_sup = round(test$conf.int[2], 3),
+      p_value = test$p.value
+    )
+  } else {
+    resultados[[i]] <- tibble(
+      Comparación = i,
+      Test = "Test Binomial",
+      Éxitos = NA, Total = NA, Proporción = NA,
+      IC95_inf = NA, IC95_sup = NA, p_value = NA
+    )
+  }
+}
+
+# Unir y aplicar corrección FDR (Benjamini-Hochberg)
+tabla_tests <- bind_rows(resultados) %>%
+  mutate(
+    p_adj = p.adjust(p_value, method = "BH"),
+    Significativo_FDR = ifelse(!is.na(p_adj) & p_adj < 0.05, "Sí", "No")
+  )
+
+tabla_tests$Comparación <- c("Cambios en el rendimiento según la fase del ciclo", 
+                             "Afecta el dolor al rendimiento", 
+                             "Alivia el deporte los dolores",
+                             "Aumento de la fatiga afecta al rendimiento",
+                             "Cambios de humor afectan al rendimiento",
+                             "Ciclo menstrual afecta concentración durante el entreno",
+                             "Fase ciclo menstrual afecta a la recuperación tras ejercicio intenso",
+                             "Cambios de ánimo afectan al entrenamiento",
+                             "Cambios en la calidad del sueño según la fase de tu ciclo menstrual",
+                             "Estres emocional o cambio hormonal afecta al rendimiento")
+
+```
+
+
+```{r tablas, echo=FALSE, results='asis'}
+for (i in seq_along(variables2)) {
+  var_name <- variables2[i]
+  x <- table(df[var_name])
+  print(kable(as.data.frame(x), 
+              caption = paste("Tabla de frecuencias -\n", 
+                              tabla_tests$Comparación[i])))
+}
+```
+
+\newpage
+
+\begin{landscape}
+```{r chisq2, echo=FALSE}
+
+tabla_tests_mod <- tabla_tests %>%
+  mutate(Color = ifelse(Significativo_FDR == "Sí", "#d4edda", "white"))
+
+tabla_tests_mod %>%
+  select(-Color) %>%
+  kbl(caption = "Resultados del test binomial (una muestra), con IC95\\% y corrección FDR", digits = 4) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = FALSE,
+    latex_options = c("HOLD_position", "scale_down")
+  ) %>%
+  column_spec(
+    which(colnames(tabla_tests_mod %>% select(-Color)) == "p_adj"),
+    background = tabla_tests_mod$Color
+  )
+```
+
+\end{landscape}
+
+\newpage
+
+
+
+\newpage
+## Test estadísticos para realizar comparaciones relevantes.
+
+
+
+```{r comparaciones, echo=FALSE}
+library(dplyr)
+library(knitr)
+library(kableExtra)
+
+comparaciones <- list(
+  list(vars = c("Dolor_menstrual_afecta_rendimiento", "Aumento_fatiga_afecta_entrenamiento"),
+       pregunta = "¿Las que tienen dolor también reportan más fatiga que afecta el rendimiento?"),
+  list(vars = c("Dolor_menstrual_afecta_rendimiento", "Cambios_animo_afecta_actividad"),
+       pregunta = "¿Hay una dimensión emocional que también impacta el rendimiento físico?"),
+  list(vars = c("Dolor_menstrual_afecta_rendimiento", "Calidad_sueño_fase_ciclo"),
+       pregunta = "¿El dolor se asocia con alteraciones fisiológicas como el sueño?"),
+  list(vars = c("Aumento_fatiga_afecta_entrenamiento", "Calidad_sueño_fase_ciclo"),
+       pregunta = "¿La fatiga está relacionada con un descanso deficiente?"),
+  list(vars = c("Ciclo_menstrual_concentracion_montaña", "Rendimiento_afectado_por_estres_hormonas"),
+       pregunta = "¿El estrés hormonal afecta también la concentración y el rendimiento en montaña?"),
+  list(vars = c("Aumento_fatiga_afecta_entrenamiento", "Cambia_rendimiento_fases_ciclo"),
+       pregunta = "¿La fatiga está relacionada con cambios en el rendimiento según la fase del ciclo?")
+)
+
+resultados_chi2 <- lapply(comparaciones, function(comp) {
+  var1 <- comp$vars[1]
+  var2 <- comp$vars[2]
+  
+  tabla <- table(df[[var1]], df[[var2]])
+  
+  if (any(chisq.test(tabla)$expected < 5)) {
+    test <- fisher.test(tabla)
+    metodo <- "Fisher"
+    estadistico <- NA
+  } else {
+    test <- chisq.test(tabla)
+    metodo <- "Chi-cuadrado"
+    estadistico <- round(test$statistic, 2)
+  }
+  
+  # Odds ratio + IC95% (válido solo si la tabla es 2x2)
+  if (all(dim(tabla) == c(2, 2))) {
+    or_test <- fisher.test(tabla)  
+    OR <- round(or_test$estimate, 2)
+    OR_inf <- round(or_test$conf.int[1], 2)
+    OR_sup <- round(or_test$conf.int[2], 2)
+  } else {
+    OR <- NA; OR_inf <- NA; OR_sup <- NA
+  }
+  
+  tibble(
+    Comparación = paste(var1, "×", var2),
+    Pregunta = comp$pregunta,
+    Test = metodo,
+    Estadístico = estadistico,
+    OR = OR,
+    IC95_inf = OR_inf,
+    IC95_sup = OR_sup,
+    p_value = test$p.value
+  )
+})
+
+# Unir y aplicar FDR
+tabla_resultados <- bind_rows(resultados_chi2) %>%
+  mutate(
+    p_adj = p.adjust(p_value, method = "BH"),
+    Significativo_FDR = ifelse(p_adj < 0.05, "Sí", "No")
+  )
+```
+
+
+
+```{r comparaciones11, results='asis',echo=FALSE}
+
+nombres_limpios <- list(
+  "Dolor_menstrual_afecta_rendimiento" = "Dolor menstrual afecta el rendimiento",
+  "Aumento_fatiga_afecta_entrenamiento" = "Fatiga afecta el entrenamiento",
+  "Cambios_animo_afecta_actividad" = "Cambios de ánimo afectan la actividad",
+  "Calidad_sueño_fase_ciclo" = "Calidad del sueño según la fase del ciclo",
+  "Ciclo_menstrual_concentracion_montaña" = "Ciclo menstrual afecta concentración en montaña",
+  "Rendimiento_afectado_por_estres_hormonas" = "Rendimiento afectado por estrés hormonal",
+  "Cambia_rendimiento_fases_ciclo" = "Cambio en el rendimiento según la fase del ciclo"
+)
+
+for (i in seq_along(comparaciones)) {
+  var1 <- comparaciones[[i]]$vars[1]
+  var2 <- comparaciones[[i]]$vars[2]
+
+  sub_df <- df %>% filter(!is.na(.data[[var1]]), !is.na(.data[[var2]]))
+  tabla <- table(sub_df[[var1]], sub_df[[var2]])
+
+  caption_text <- paste0(
+    "Tabla de contingencia: ",
+    nombres_limpios[[var1]], " × ", nombres_limpios[[var2]], "\n"
+  )
+
+  print(
+    kable(tabla, caption = caption_text, escape = TRUE) %>%
+      kable_styling(bootstrap_options = c("striped", "condensed"), 
+                    full_width = FALSE,
+                    latex_options = c("HOLD_position", "scale_down"))
+  )
+}
+
+```
+
+
+\newpage
+\begin{landscape}
+
+```{r comparaciones2,  echo=FALSE}
+# Mostrar tabla formateada
+kbl(tabla_resultados[-1], 
+    caption = "Resultados de tests chi-cuadrado/Fisher entre síntomas y rendimiento, con OR, IC95\\% y corrección FDR",
+    digits = 4) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = FALSE,
+    latex_options = c("HOLD_position", "scale_down")
+  ) %>%
+  column_spec(
+    which(colnames(tabla_resultados[-1]) == "Significativo_FDR"),
+    background = ifelse(tabla_resultados$Significativo_FDR == "Sí", "#d4edda", "white")
+  )
+```
+
+
+\end{landscape}
+
+\newpage
+
+
+
+
+```{r figura2, echo=FALSE, fig.width=12, fig.height=5}
+dA <- prop_df(df,
+  c("Cambio_humor_concentracio_motivacion",
+    "Ciclo_menstrual_concentracion_montaña",
+    "Cambios_animo_afecta_actividad"),
+  c("Mood changes interfere with concentration or motivation",
+    "Cycle affects concentration during mountain training",
+    "Mood changes during a phase affect training or daily activity"))
+
+dB <- prop_df(df,
+  c("Cambia_rendimiento_fases_ciclo",
+    "Dolor_menstrual_afecta_rendimiento",
+    "Aumento_fatiga_afecta_entrenamiento"),
+  c("Performance varies across phases",
+    "Menstrual pain affects performance",
+    "Fatigue affects training"))
+
+fig2 <- panel(dA, "Mood-related and cognitive symptoms (A)") |
+        panel(dB, "Perceived impact of pain, fatigue and performance variation (B)")
+fig2
+ggsave("figures/Figure2.png", fig2, width = 12, height = 5, dpi = 300)
+
+tab <- rbind(cbind(Panel = "A", dA), cbind(Panel = "B", dB))
+tab$Item <- gsub("\n", " ", sub("\n\\(n = [0-9]+\\)", "", tab$Item))
+kable(tab, digits = 1, row.names = FALSE,
+      col.names = c("Panel", "Item", "Yes", "n", "%", "CI low", "CI high"))
+```
+
+\newpage
+\begin{landscape}
+
+```{r suppl, echo=FALSE, results='asis'}
+library(readxl); library(dplyr); library(knitr); library(kableExtra)
+
+cr  <- read_excel("data/Ciclo_rendimiento.xlsx")
+names(cr) <- trimws(names(cr))          
+ali <- read_excel("data/Alimentacion.xlsx")
+sin <- read_excel("data/Sintomas.xlsx")
+stopifnot(nrow(cr) == nrow(ali), nrow(cr) == nrow(sin))
+
+d <- cr %>%
+  mutate(Nivel   = Nivel_competitivo,
+         AHC     = as.character(sin$Anticonceptivos),
+         SOP     = ifelse(sin$SOP == 1, "Sí", "No"),
+         Regular = ifelse(Ciclo_regular == "No estoy segura", NA, Ciclo_regular),
+         Dieta   = ali$Modificas_tu_dieta_ciclo)
+
+# grupo, resultado, etiqueta de la comparación, respuesta contada
+pares <- list(
+  c("Edad", "Dolor_menstrual_afecta_rendimiento",
+    "Age group × Menstrual pain affects performance", "Yes"),
+  c("Edad", "Aumento_fatiga_afecta_entrenamiento",
+    "Age group × Fatigue affects training", "Yes"),
+  c("Edad", "Cambio_humor_concentracio_motivacion",
+    "Age group × Mood changes interfere with concentration", "Yes"),
+  c("Edad", "Calidad_sueño_fase_ciclo",
+    "Age group × Sleep quality changes across phases", "Yes"),
+  c("Nivel", "Dieta",
+    "Competitive level × Modifies diet according to the cycle", "Yes"),
+  c("AHC", "Cambia_rendimiento_fases_ciclo",
+    "Hormonal contraceptive use × Performance varies across phases", "Yes"),
+  c("Regular", "Aumento_fatiga_afecta_entrenamiento",
+    "Cycle regularity × Fatigue affects training", "Yes"),
+  c("Regular", "Dificultad_recuperacion_entrenamiento_intenso_ciclo",
+    "Cycle regularity × Difficulty recovering after intense training", "Yes"),
+  c("SOP", "Regular",
+    "PCOS × Cycle regularity", "Regular cycle"),
+  c("SOP", "Duracion_ciclo",
+    "PCOS × Cycle length", "26–35 days"),
+  c("SOP", "Periodos_muy_distanciados",
+    "PCOS × Long intervals between periods (>35 days)", "Yes"),
+  c("SOP", "Ausencia_ciclo_3mses",
+    "PCOS × Amenorrhea (3 or more consecutive months)", "Yes"))
+
+
+etq <- function(g, x) {
+  switch(g,
+    Edad    = gsub(" años", " y", x),
+    Nivel   = unname(c(Baja = "Recreational", Media = "Semi-competitive", Alta = "Competitive")[x]),
+    AHC     = unname(c(No = "Non-users", Sí = "Users")[x]),
+    Regular = unname(c(No = "Irregular cycle", Sí = "Regular cycle")[x]),
+    SOP     = unname(c(No = "No PCOS", Sí = "PCOS")[x]))
+}
+
+set.seed(2026)
+prueba <- function(g, o, etiqueta, contada) {
+  s <- na.omit(d[, c(g, o)]); names(s) <- c("g", "o")
+  tab <- table(s$g, s$o)
+  esp <- suppressWarnings(chisq.test(tab, correct = FALSE)$expected)
+  if (all(dim(tab) == c(2, 2))) {
+    if (any(esp < 5)) { p <- fisher.test(tab)$p.value; m <- "Fisher" }
+    else { p <- chisq.test(tab, correct = TRUE)$p.value; m <- "Chi-square (Yates)" }
+  } else if (any(esp < 5)) {
+    p <- chisq.test(tab, simulate.p.value = TRUE, B = 1e5)$p.value; m <- "Chi-square, simulated p"
+  } else { p <- chisq.test(tab)$p.value; m <- "Chi-square" }
+  ref <- if ("Sí" %in% colnames(tab)) "Sí" else "26-35 días"
+  k <- tab[, ref]; N <- rowSums(tab)
+  data.frame(Comparison = etiqueta, n = nrow(s), Test = m, `% with` = contada,
+             `Group: n/N (%)` = paste0(etq(g, rownames(tab)), ": ", k, "/", N,
+                                        " (", round(100 * k / N, 1), "%)", collapse = "; "),
+             p = p, check.names = FALSE)
+}
+
+tabS3 <- do.call(rbind, lapply(pares, function(x) prueba(x[1], x[2], x[3], x[4])))
+tabS3$p_adj <- round(p.adjust(tabS3$p, method = "BH"), 4)   
+tabS3$p     <- round(tabS3$p, 4)
+
+# versión con recuentos por grupo, para el supplementary
+write.csv(tabS3[, c("Comparison", "n", "Test", "Group: n/N (%)", "p", "p_adj")],
+          "TableS3_exploratory_12_with_counts.csv", row.names = FALSE)
+
+tabS3 <- tabS3[, c("Comparison", "n", "Test", "p", "p_adj")]
+names(tabS3) <- c("Comparison", "n", "Test", "p-value", "Adjusted p")
+
+kbl(tabS3, format = "latex", booktabs = TRUE, longtable = FALSE,
+    caption = "Exploratory comparisons by age group, competitive level, hormonal contraceptive use, cycle regularity and PCOS (12 tests, Benjamini–Hochberg adjusted)") %>%
+  kable_styling(font_size = 9, latex_options = c("HOLD_position")) %>%
+  row_spec(which(tabS3$`Adjusted p` < 0.05), bold = TRUE)
+
+write.csv(tabS3, "TableS3_exploratory_12.csv", row.names = FALSE)
+```
+
+\end{landscape}
+
+# Análisis sensibilidad tablas 1 y 2
+
+```{r sensibilidad, echo=FALSE, results='asis', message=FALSE, warning=FALSE}
+
+
+df <- read_excel("data/Ciclo_rendimiento.xlsx")
+#str(df)
+```
+
+```{r variables_all, include=FALSE}
+
+
+df$Deporte_alivia_dolores <- dplyr::recode(df$Deporte_alivia_dolores,
+  "No practico deporte durante mi menstruación" = "No practico",
+  "No, se mantienen igual" = "No, igual",
+  "Sí, desaparecen completamente" = "Sí, desaparecen",
+  "Sí, se alivian considerablemente" = "Sí, alivian mucho"
+)
+
+df$Alivio <- ifelse(is.na(df$Deporte_alivia_dolores), NA,
+                    ifelse(grepl("^Sí", df$Deporte_alivia_dolores), "Sí", "No"))
+
+variables <- colnames(df)
+
+for (i in variables){
+  df[[i]] <- as.factor(df[[i]])
+}
+
+variables <- colnames(df)
+variables2 <- c("Cambia_rendimiento_fases_ciclo",
+                "Dolor_menstrual_afecta_rendimiento",
+                "Alivio",
+                "Aumento_fatiga_afecta_entrenamiento",
+                "Cambio_humor_concentracio_motivacion",
+                "Ciclo_menstrual_concentracion_montaña",
+                "Dificultad_recuperacion_entrenamiento_intenso_ciclo",
+                "Cambios_animo_afecta_actividad",
+                "Calidad_sueño_fase_ciclo",
+                "Rendimiento_afectado_por_estres_hormonas")
+
+resultados <- list()
+
+for (i in variables2) {
+  x <- table(df[[i]])
+  
+  if (length(x) == 2 && all(c("Sí", "No") %in% names(x))) {
+    exitos <- as.integer(x["Sí"])
+    total <- sum(x)
+    
+    test <- binom.test(exitos, total, p = 0.5, alternative = "two.sided")
+    
+    resultados[[i]] <- tibble(
+      Comparación = i,
+      Test = "Test Binomial",
+      Éxitos = exitos,
+      Total = total,
+      Proporción = round(exitos / total, 3),
+      IC95_inf = round(test$conf.int[1], 3),
+      IC95_sup = round(test$conf.int[2], 3),
+      p_value = test$p.value
+    )
+  } else {
+    resultados[[i]] <- tibble(
+      Comparación = i,
+      Test = "Test Binomial",
+      Éxitos = NA, Total = NA, Proporción = NA,
+      IC95_inf = NA, IC95_sup = NA, p_value = NA
+    )
+  }
+}
+
+# Unir y aplicar corrección FDR (Benjamini-Hochberg)
+tabla_tests <- bind_rows(resultados) %>%
+  mutate(
+    p_adj = p.adjust(p_value, method = "BH"),
+    Significativo_FDR = ifelse(!is.na(p_adj) & p_adj < 0.05, "Sí", "No")
+  )
+
+tabla_tests$Comparación <- c("Cambios en el rendimiento según la fase del ciclo", 
+                             "Afecta el dolor al rendimiento", 
+                             "Alivia el deporte los dolores",
+                             "Aumento de la fatiga afecta al rendimiento",
+                             "Cambios de humor afectan al rendimiento",
+                             "Ciclo menstrual afecta concentración durante el entreno",
+                             "Fase ciclo menstrual afecta a la recuperación tras ejercicio intenso",
+                             "Cambios de ánimo afectan al entrenamiento",
+                             "Cambios en la calidad del sueño según la fase de tu ciclo menstrual",
+                             "Estres emocional o cambio hormonal afecta al rendimiento")
+
+```
+
+```{r chisq2_all, echo=FALSE}
+
+tabla_tests_mod <- tabla_tests %>%
+  mutate(Color = ifelse(Significativo_FDR == "Sí", "#d4edda", "white"))
+
+tabla_tests_mod %>%
+  select(-Color) %>%
+  kbl(caption = "Sensibilidad de la Tabla 1: test binomial con todas las respuestas disponibles, IC95\\% y corrección FDR", digits = 4) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = FALSE,
+    latex_options = c("HOLD_position", "scale_down")
+  ) %>%
+  column_spec(
+    which(colnames(tabla_tests_mod %>% select(-Color)) == "p_adj"),
+    background = tabla_tests_mod$Color
+  )
+```
+
+```{r comparaciones_all, echo=FALSE}
+library(dplyr)
+library(knitr)
+library(kableExtra)
+
+comparaciones <- list(
+  list(vars = c("Dolor_menstrual_afecta_rendimiento", "Aumento_fatiga_afecta_entrenamiento"),
+       pregunta = "¿Las que tienen dolor también reportan más fatiga que afecta el rendimiento?"),
+  list(vars = c("Dolor_menstrual_afecta_rendimiento", "Cambios_animo_afecta_actividad"),
+       pregunta = "¿Hay una dimensión emocional que también impacta el rendimiento físico?"),
+  list(vars = c("Dolor_menstrual_afecta_rendimiento", "Calidad_sueño_fase_ciclo"),
+       pregunta = "¿El dolor se asocia con alteraciones fisiológicas como el sueño?"),
+  list(vars = c("Aumento_fatiga_afecta_entrenamiento", "Calidad_sueño_fase_ciclo"),
+       pregunta = "¿La fatiga está relacionada con un descanso deficiente?"),
+  list(vars = c("Ciclo_menstrual_concentracion_montaña", "Rendimiento_afectado_por_estres_hormonas"),
+       pregunta = "¿El estrés hormonal afecta también la concentración y el rendimiento en montaña?"),
+  list(vars = c("Aumento_fatiga_afecta_entrenamiento", "Cambia_rendimiento_fases_ciclo"),
+       pregunta = "¿La fatiga está relacionada con cambios en el rendimiento según la fase del ciclo?")
+)
+
+resultados_chi2 <- lapply(comparaciones, function(comp) {
+  var1 <- comp$vars[1]
+  var2 <- comp$vars[2]
+  
+  tabla <- table(df[[var1]], df[[var2]])
+  
+  if (any(chisq.test(tabla)$expected < 5)) {
+    test <- fisher.test(tabla)
+    metodo <- "Fisher"
+    estadistico <- NA
+  } else {
+    test <- chisq.test(tabla)
+    metodo <- "Chi-cuadrado"
+    estadistico <- round(test$statistic, 2)
+  }
+  
+  # Odds ratio + IC95% (válido solo si la tabla es 2x2)
+  if (all(dim(tabla) == c(2, 2))) {
+    or_test <- fisher.test(tabla)  
+    OR <- round(or_test$estimate, 2)
+    OR_inf <- round(or_test$conf.int[1], 2)
+    OR_sup <- round(or_test$conf.int[2], 2)
+  } else {
+    OR <- NA; OR_inf <- NA; OR_sup <- NA
+  }
+  
+  tibble(
+    Comparación = paste(var1, "×", var2),
+    Pregunta = comp$pregunta,
+    n = sum(tabla),
+    Test = metodo,
+    Estadístico = estadistico,
+    OR = OR,
+    IC95_inf = OR_inf,
+    IC95_sup = OR_sup,
+    p_value = test$p.value
+  )
+})
+
+# Unir y aplicar FDR
+tabla_resultados <- bind_rows(resultados_chi2) %>%
+  mutate(
+    p_adj = p.adjust(p_value, method = "BH"),
+    Significativo_FDR = ifelse(p_adj < 0.05, "Sí", "No")
+  )
+```
+
+
+
+
+
+\newpage
+
+\begin{landscape}
+```{r comparaciones2_all,  echo=FALSE}
+# Mostrar tabla formateada
+kbl(tabla_resultados[-1], 
+    caption = "Sensibilidad de la Tabla 2: chi-cuadrado/Fisher con todas las respuestas disponibles, OR, IC95\\% y corrección FDR",
+    digits = 4) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = FALSE,
+    latex_options = c("HOLD_position", "scale_down")
+  ) %>%
+  column_spec(
+    which(colnames(tabla_resultados[-1]) == "Significativo_FDR"),
+    background = ifelse(tabla_resultados$Significativo_FDR == "Sí", "#d4edda", "white")
+  )
+```
+
+\end{landscape}
+
+```{r descriptivos_texto, echo=FALSE, results='asis'}
+# Tablas usadas para revisor 2
+ciclo <- read_excel("data/Ciclo_rendimiento.xlsx")
+names(ciclo) <- trimws(names(ciclo))
+sint  <- read_excel("data/Sintomas.xlsx")
+alim  <- read_excel("data/Alimentacion.xlsx")
+maestra <- read_excel("data/Respuestas Codificadas(Recuperado automáticamente).xlsx", skip = 1)   
+
+
+t1 <- table(ciclo$Ciclo_regular)
+print(kable(data.frame(Response = names(t1), n = as.integer(t1),
+                       Percent = round(100 * as.integer(t1) / sum(t1) + 0.000001, 1)),
+            caption = paste("Cycle regularity (N =", sum(t1), ")")))
+
+t2 <- table(ciclo$Duracion_ciclo)
+print(kable(data.frame(Response = names(t2), n = as.integer(t2),
+                       Percent = round(100 * as.integer(t2) / sum(t2) + 0.000001, 1)),
+            caption = paste("Cycle length (N =", sum(t2), ")")))
+
+t3 <- table(ciclo$Periodos_muy_distanciados)
+print(kable(data.frame(Response = names(t3), n = as.integer(t3),
+                       Percent = round(100 * as.integer(t3) / sum(t3) + 0.000001, 1)),
+            caption = paste("Widely spaced periods (N =", sum(t3), ")")))
+
+t4 <- table(ciclo$Ausencia_ciclo_3mses)
+print(kable(data.frame(Response = names(t4), n = as.integer(t4),
+                       Percent = round(100 * as.integer(t4) / sum(t4) + 0.000001, 1)),
+            caption = paste("Amenorrhea 3 or more months (N =", sum(t4), ")")))
+
+t5 <- table(sint$Anticonceptivos)
+print(kable(data.frame(Response = names(t5), n = as.integer(t5),
+                       Percent = round(100 * as.integer(t5) / sum(t5) + 0.000001, 1)),
+            caption = paste("Hormonal contraceptive use (N =", sum(t5), ")")))
+
+# Anticonceptivos 
+
+usuarias <- sint[sint$Anticonceptivos == "Sí", ]
+tipo <- tolower(trimws(usuarias$Tipo_anticonceptivos))
+
+metodo <- rep("Other (condom)", length(tipo))
+metodo[tipo %in% c("píldora", "aho")]                 <- "Oral pill"
+metodo[tipo %in% c("diu", "diu hormonal")]            <- "IUD"
+metodo[tipo == "anillo"]                              <- "Vaginal ring"
+metodo[tipo %in% c("píldora anillo", "píldora diu")]  <- "Combination of two methods"
+
+t6 <- sort(table(metodo), decreasing = TRUE)
+print(kable(data.frame(Method = names(t6), n = as.integer(t6),
+                       Percent = round(100 * as.integer(t6) / sum(t6) + 0.000001, 1)),
+            caption = paste("Contraceptive method among hormonal users (n =", sum(t6), ")")))
+
+
+#names(maestra)[29]            
+alim$Macro_general <- maestra[[29]]
+
+# Para cada pregunta: cuántas respuestas "No" (o "Sí") y sobre cuántas respuestas válidas
+nombre <- c("No advice to change diet/training", "No dietary change across the cycle",
+            "No change in macronutrients (general)", "No macronutrient control for training",
+            "No macronutrient control across the cycle", "No performance supplements",
+            "No phase-specific supplements", "Diet does not influence regularity",
+            "Changes fluids with training", "Changes fluids with the cycle",
+            "Uses pharmacological measures")
+variable <- c("Recomendacion_Cambios_alimentacion_ciclo", "Modificas_tu_dieta_ciclo",
+              "Macro_general", "Control_CHPG_entrenamiento", "Control_CHPG_ciclo",
+              "Suplementos_rendimiento", "Suplementos_fatiga", "Alimentacion_influye_regularidad",
+              "Cambios_liquidos_entrenamientos", "Cambios_liquidos_ciclo", "Farmacologia_Menstruacion")
+respuesta <- c("No", "No", "No", "No", "No", "No", "No", "No", "Sí", "Sí", "Sí")
+
+n_resp <- c()   # respuestas contadas
+N_val  <- c()   # respuestas válidas (sin NA)
+for (i in 1:length(variable)) {
+  x <- alim[[variable[i]]]
+  x <- x[!is.na(x)]
+  n_resp[i] <- sum(x == respuesta[i])
+  N_val[i]  <- length(x)
+}
+
+tabla35 <- data.frame(Item = nombre, Answer = respuesta, n = n_resp, N = N_val,
+                      Percent = round(100 * n_resp / N_val + 0.000001, 1))
+print(kable(tabla35, caption = "Nutritional practices quoted in Results 3.5"))
+write.csv(tabla35, "Table_3_5_nutritional_practices.csv", row.names = FALSE)
+```

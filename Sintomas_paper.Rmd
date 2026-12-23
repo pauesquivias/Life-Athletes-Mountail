@@ -1,0 +1,476 @@
+---
+title: "Analisis Sintomas"
+subtitle: "Investigar la frecuencia de los trastornos como la amenorrea, el síndrome de ovario poliquístico (SOP) o el RED-S en este tipo de población, así como las consecuencias que pueden tener a medio y largo plazo."
+author: "Paula Esquivias Ruiz-Dana"
+date: "`r Sys.Date()`"
+
+output:
+  pdf_document:
+    number_sections: yes
+    toc: yes
+    toc_depth: 3
+    latex_engine: xelatex
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, cache = FALSE)
+```
+
+```{r packages, include=FALSE}
+usePackage <- function(p) {    
+    if (!is.element(p, installed.packages()[,1]))
+        install.packages(p, dep = TRUE, repos= 'http://cran.us.r-project.org')
+    require(p, character.only = TRUE)
+}
+
+
+```
+
+
+```{r libraries, include=FALSE}
+# Cargar librerías necesarias
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(knitr)
+library(kableExtra)
+library(skimr)
+library(tidyr)
+library(nnet)
+library(ggplot2)
+library(scales)
+library(patchwork)
+library(pander)
+library(ggplot2)
+library(waffle)
+library(likert)
+library(dplyr)
+library(knitr)
+library(kableExtra)
+library(pander)
+
+```
+
+```{r folders, include=FALSE}
+#primero definimos los directorios de trabajo
+workingDir <-getwd()
+dataDir <- file.path(workingDir, "data")
+resultsDir <- file.path(workingDir, "results")
+
+```
+
+```{r file, include=FALSE}
+
+df <- read_excel("data/Sintomas.xlsx")
+#str(df)
+```
+
+```{r variables, include=FALSE}
+
+variables <- colnames(df)
+
+for (i in variables) {
+  df[[i]] <- as.factor(df[[i]])
+}
+
+
+for (i in variables[5:length(variables)]) {
+  df[[i]] <- factor(df[[i]], levels = c(0, 1), labels = c("No", "Sí"))
+}
+
+#str(df)
+
+filas_archivo <- nrow(df)
+
+```
+
+# Estudio de los diferentes síntomas asociados a trastornos en el ciclo menstrual
+
+
+## Análisis descriptivo
+
+### Tablas de frecuencias de las variables asociadas a síntomas 
+
+
+```{r tablas, eval=TRUE, echo=FALSE, results='asis'}
+
+
+
+nombres_limpios <- list(
+  Osteoporosis = "Diagnóstico de osteoporosis",
+  Madre = "¿Has sido madre?",
+  Anticonceptivos = "Uso de anticonceptivos hormonales",
+  Tipo_anticonceptivos = "Tipo de anticonceptivo hormonal",
+  Ciclo_regular = "¿Ciclo menstrual regular?",
+  Amenorrea = "Amenorrea (ausencia del periodo)",
+  SOP = "SOP",
+
+  dolor_menstrual_pre = "Dolor menstrual (fase premenstrual)",
+  dolor_menstrual_mens = "Dolor menstrual (fase menstrual)",
+  dolor_menstrual_post = "Dolor menstrual (fase postmenstrual)",
+
+  fatiga_pre = "Fatiga (fase premenstrual)",
+  fatiga_mens = "Fatiga (fase menstrual)",
+  fatiga_post = "Fatiga (fase postmenstrual)",
+
+  poca_energía_pre = "Poca energía (fase premenstrual)",
+  poca_energía_mens = "Poca energía (fase menstrual)",
+  poca_energía_post = "Poca energía (fase postmenstrual)",
+
+  hinchazón_pre = "Hinchazón (fase premenstrual)",
+  hinchazón_mens = "Hinchazón (fase menstrual)",
+  hinchazón_post = "Hinchazón (fase postmenstrual)",
+
+  cólicos_menstruales_pre = "Cólicos (fase premenstrual)",
+  cólicos_menstruales_mens = "Cólicos (fase menstrual)",
+  cólicos_menstruales_post = "Cólicos (fase postmenstrual)",
+
+  sensibilidad_en_los_senos_pre = "Sensibilidad senos (pre)",
+  sensibilidad_en_los_senos_mens = "Sensibilidad senos (menstrual)",
+  sensibilidad_en_los_senos_post = "Sensibilidad senos (post)",
+
+  dolor_de_cabeza_pre = "Dolor de cabeza (pre)",
+  dolor_de_cabeza_mens = "Dolor de cabeza (menstrual)",
+  dolor_de_cabeza_post = "Dolor de cabeza (post)",
+
+  migrañas_pre = "Migrañas (pre)",
+  migrañas_mens = "Migrañas (menstrual)",
+  migrañas_post = "Migrañas (post)",
+
+  dolor_lumbar_pre = "Dolor lumbar (pre)",
+  dolor_lumbar_mens = "Dolor lumbar (menstrual)",
+  dolor_lumbar_post = "Dolor lumbar (post)",
+
+  dolor_de_piernas_pre = "Dolor de piernas (pre)",
+  dolor_de_piernas_mens = "Dolor de piernas (menstrual)",
+  dolor_de_piernas_post = "Dolor de piernas (post)",
+
+  dolor_articular_pre = "Dolor articular (pre)",
+  dolor_articular_mens = "Dolor articular (menstrual)",
+  dolor_articular_post = "Dolor articular (post)",
+
+  aumento_del_apetito_pre = "Aumento del apetito (pre)",
+  aumento_del_apetito_mens = "Aumento del apetito (menstrual)",
+  aumento_del_apetito_post = "Aumento del apetito (post)",
+
+  cambios_de_humor_pre = "Cambios de humor (pre)",
+  cambios_de_humor_mens = "Cambios de humor (menstrual)",
+  cambios_de_humor_post = "Cambios de humor (post)",
+
+  motivación_alta_pre = "Motivación alta (pre)",
+  motivación_alta_mens = "Motivación alta (menstrual)",
+  motivación_alta_post = "Motivación alta (post)",
+
+  desmotivación_pre = "Desmotivación (pre)",
+  desmotivación_mens = "Desmotivación (menstrual)",
+  desmotivación_post = "Desmotivación (post)",
+
+  alteraciones_del_sueño_pre = "Alteraciones del sueño (pre)",
+  alteraciones_del_sueño_mens = "Alteraciones del sueño (menstrual)",
+  alteraciones_del_sueño_post = "Alteraciones del sueño (post)",
+
+  distracción_pre = "Distracción (pre)",
+  distracción_mens = "Distracción (menstrual)",
+  distracción_post = "Distracción (post)"
+)
+
+
+frecuencias <- list()
+
+for (v in variables) {
+  tabla_abs <- table(df[[v]])
+  tabla_rel <- round(prop.table(tabla_abs) * 100, 1)
+
+  tabla_comb <- data.frame(
+    Respuesta = names(tabla_abs),
+    Frecuencia = as.integer(tabla_abs),
+    Porcentaje = as.numeric(tabla_rel)
+  )
+
+  frecuencias[[v]] <- tabla_comb
+}
+
+# Mostrar todas las tablas
+for (nombre in names(frecuencias)) {
+  # Título como subsubsection en LaTeX
+  cat(paste0("\\subsubsection*{", nombres_limpios[[nombre]], "}\n\n"))
+
+  # Imprimir tabla sin caption
+  print(
+    kbl(frecuencias[[nombre]], format = "latex", booktabs = TRUE, longtable = TRUE, digits = 1) %>%
+      kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+  )
+}
+
+```
+\newpage
+
+### Gráficos represantando las variables asociadas a síntomas 
+
+
+```{r graficas, echo=FALSE,fig.width=10, fig.height=4}
+
+
+colores <- colorRampPalette(RColorBrewer::brewer.pal(8, "Set3"))(length(variables))
+
+graph_list <- list()
+
+for (j in seq_along(variables)) {
+  i <- variables[j]
+  df_filtrado <- df %>% filter(!is.na(.data[[i]]))
+  
+  graph_list[[i]] <- ggplot(df_filtrado, aes(x = .data[[i]])) +
+    geom_bar(fill = colores[j], color = "white") +
+    labs(title = i, x = NULL, y = "Frecuencia") +
+    theme_minimal() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1),
+          plot.title = element_text(hjust = 0.5, size = 10))
+}
+
+library(patchwork)
+
+# Lista de nombres
+nombres <- names(graph_list)
+
+# Agrupar de dos en dos
+for (i in seq(1, length(graph_list), by = 2)) {
+  p1 <- graph_list[[nombres[i]]]
+
+  if (i + 1 <= length(graph_list)) {
+    p2 <- graph_list[[nombres[i + 1]]]
+    print(p1 | p2)  
+  } else {
+    print(p1)  
+  }
+}
+
+
+```
+
+
+## Test estadísticos para el análisis de diferencias entre grupos
+
+
+```{r test, echo=FALSE, results='asis'}
+variables2 <- variables[8:58]
+nombres_limpios2 <- nombres_limpios[variables2]
+predictora <- "SOP"
+
+resultados <- list()
+
+for (var2 in variables2) {
+
+  sub_df <- df %>% filter(!is.na(.data[[predictora]]), !is.na(.data[[var2]]))
+  tabla <- table(sub_df[[predictora]], sub_df[[var2]])
+
+  if (nrow(tabla) < 2 || ncol(tabla) < 2) next
+
+  if (any(chisq.test(tabla)$expected < 5)) {
+    test <- fisher.test(tabla)
+    metodo <- "Fisher"
+    estadistico <- NA
+  } else {
+    test <- chisq.test(tabla)
+    metodo <- "Chi2"
+    estadistico <- round(test$statistic, 2)
+  }
+
+  # OR + IC95% (todas las tablas aquí son 2x2)
+  if (all(dim(tabla) == c(2, 2))) {
+    or_test <- fisher.test(tabla)
+    OR <- round(or_test$estimate, 2)
+    OR_inf <- round(or_test$conf.int[1], 2)
+    OR_sup <- round(or_test$conf.int[2], 2)
+  } else {
+    OR <- NA; OR_inf <- NA; OR_sup <- NA
+  }
+
+  resultados[[paste(predictora, var2, sep = " × ")]] <- tibble(
+    Sintoma = nombres_limpios[[var2]],
+    Test = metodo,
+    Estadístico = estadistico,
+    OR = OR,
+    IC95_inf = OR_inf,
+    IC95_sup = OR_sup,
+    `PCOS: n/N (%)`    = sprintf("%d/%d (%.1f%%)", tabla["Sí", "Sí"], sum(tabla["Sí", ]),
+                                 100 * tabla["Sí", "Sí"] / sum(tabla["Sí", ])),
+    `No PCOS: n/N (%)` = sprintf("%d/%d (%.1f%%)", tabla["No", "Sí"], sum(tabla["No", ]),
+                                 100 * tabla["No", "Sí"] / sum(tabla["No", ])),
+    p_value = test$p.value
+  )
+}
+```
+
+\newpage
+
+
+```{r test2, echo=FALSE, results='asis'}
+tabla_final <- bind_rows(resultados) %>%
+  mutate(
+    p_adj = round(p.adjust(p_value, method = "BH"), 4),
+    Sig = ifelse(p_value < 0.05, "Sí", "No"),
+    Sig_FDR = ifelse(p_adj < 0.05, "Sí", "No")
+  )
+
+print(
+  kbl(tabla_final, format = "latex", booktabs = TRUE, longtable = FALSE,
+      caption = "Relación entre SOP y síntomas del ciclo (51 comparaciones, corrección FDR)",
+      digits = 4) %>%
+    kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE,
+                  font_size = 8,
+                  latex_options = c("HOLD_position", "repeat_header", "scale_down")) %>%
+    column_spec(
+      which(colnames(tabla_final) == "Sig_FDR"),
+      background = ifelse(tabla_final$Sig_FDR == "Sí", "#d4edda", "white")
+    )
+)
+```
+
+
+\newpage
+
+
+## VARIABLES AGRUPADAS
+
+
+```{r include=FALSE}
+# Lista de prefijos de síntomas a agrupar
+sintomas_base <- c(
+  "dolor_menstrual",
+  "fatiga",
+  "poca_energía",
+  "hinchazón",
+  "cólicos_menstruales",
+  "sensibilidad_en_los_senos",
+  "dolor_de_cabeza",
+  "migrañas",
+  "dolor_lumbar",
+  "dolor_de_piernas",
+  "dolor_articular",
+  "aumento_del_apetito",
+  "cambios_de_humor",
+  "motivación_alta",
+  "desmotivación",
+  "alteraciones_del_sueño",
+  "distracción"
+)
+
+# Crear variables agrupadas correctamente comparando con "Sí"
+for (sintoma in sintomas_base) {
+  vars_fase <- paste0(sintoma, c("_pre", "_mens", "_post"))
+  
+  # Verifica que existan las columnas
+  existentes <- vars_fase[vars_fase %in% names(df)]
+  
+  if (length(existentes) > 0) {
+    df[[sintoma]] <- apply(df[, existentes], 1, function(row) {
+      if (all(is.na(row))) {
+        return(NA)
+      } else {
+        return(as.integer(any(row == "Sí", na.rm = TRUE)))
+      }
+    })
+  }
+}
+
+# Convertir a factor con etiquetas
+for (v in sintomas_base) {
+  if (v %in% names(df)) {
+    df[[v]] <- factor(df[[v]], levels = c(0, 1), labels = c("No", "Sí"))
+  }
+}
+
+
+
+```
+
+
+```{r include=FALSE}
+
+# Nombres limpios correspondientes
+nombres_limpios2 <- list(
+  dolor_menstrual = "Dolor menstrual",
+  fatiga = "Fatiga",
+  poca_energía = "Poca energía",
+  hinchazón = "Hinchazón",
+  cólicos_menstruales = "Cólicos menstruales",
+  sensibilidad_en_los_senos = "Sensibilidad en los senos",
+  dolor_de_cabeza = "Dolor de cabeza",
+  migrañas = "Migrañas",
+  dolor_lumbar = "Dolor lumbar",
+  dolor_de_piernas = "Dolor de piernas",
+  dolor_articular = "Dolor articular",
+  aumento_del_apetito = "Aumento del apetito",
+  cambios_de_humor = "Cambios de humor",
+  motivación_alta = "Motivación alta",
+  desmotivación = "Desmotivación",
+  alteraciones_del_sueño = "Alteraciones del sueño",
+  distracción = "Distracción"
+)
+
+
+```
+
+
+
+
+
+
+```{r testagrup, echo=FALSE, results='asis'}
+library(knitr); library(kableExtra); library(dplyr)
+
+etiquetas <- c(dolor_menstrual = "Menstrual pain", fatiga = "Fatigue",
+  poca_energía = "Low energy", hinchazón = "Bloating", cólicos_menstruales = "Cramps",
+  sensibilidad_en_los_senos = "Breast tenderness", dolor_de_cabeza = "Headache",
+  migrañas = "Migraines", dolor_lumbar = "Low back pain", dolor_de_piernas = "Leg pain",
+  dolor_articular = "Joint pain", aumento_del_apetito = "Increased appetite",
+  cambios_de_humor = "Mood changes", motivación_alta = "High motivation",
+  desmotivación = "Low motivation", alteraciones_del_sueño = "Sleep disturbances",
+  distracción = "Distraction")
+
+resultados <- list()
+
+for (var2 in sintomas_base) {
+  sub_df <- df %>% filter(!is.na(SOP), !is.na(.data[[var2]]))
+  tabla  <- table(sub_df$SOP, sub_df[[var2]])      
+  if (nrow(tabla) < 2 || ncol(tabla) < 2) next
+
+  esp <- suppressWarnings(chisq.test(tabla)$expected)
+  if (any(esp < 5)) {
+    test <- fisher.test(tabla); metodo <- "Fisher"; estad <- NA
+  } else {
+    test <- chisq.test(tabla);  metodo <- "Chi-square (Yates)"; estad <- unname(test$statistic)
+  }
+  orf <- fisher.test(tabla)          
+
+  resultados[[var2]] <- tibble(
+    Comparison  = paste0("PCOS × ", etiquetas[[var2]], " (any phase)"),
+    n           = nrow(sub_df),
+    Test        = metodo,
+    Statistic   = ifelse(is.na(estad), "", sprintf("%.2f", estad)),
+    `Symptom reported, PCOS`    = sprintf("%d/%d (%.1f%%)", tabla[2, 2], sum(tabla[2, ]), 100 * tabla[2, 2] / sum(tabla[2, ])),
+    `Symptom reported, no PCOS` = sprintf("%d/%d (%.1f%%)", tabla[1, 2], sum(tabla[1, ]), 100 * tabla[1, 2] / sum(tabla[1, ])),
+    `OR (95% CI)` = sprintf("%.2f (%.2f–%.2f)", orf$estimate, orf$conf.int[1], orf$conf.int[2]),
+    p_raw       = test$p.value
+  )
+}
+
+tabla_final <- bind_rows(resultados) %>%
+  mutate(p_adj_raw = p.adjust(p_raw, method = "BH"),        
+         `p-value`   = ifelse(p_raw < 0.0001, "<0.0001", sprintf("%.4f", p_raw)),
+         `Adjusted p` = ifelse(p_adj_raw < 0.0001, "<0.0001", sprintf("%.4f", p_adj_raw))) %>%
+  select(-p_raw, -p_adj_raw)
+
+print(
+  kbl(tabla_final, format = "latex", booktabs = TRUE, longtable = FALSE,
+      caption = "PCOS and symptoms grouped across phases (17 comparisons, Benjamini–Hochberg adjusted)") %>%
+    kable_styling(font_size = 7, latex_options = c("HOLD_position", "scale_down"))
+)
+
+write.csv(tabla_final, "TableS4_PCOS_grouped_symptoms_17.csv", row.names = FALSE)
+```
+
+
+
+
